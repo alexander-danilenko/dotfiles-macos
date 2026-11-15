@@ -3,9 +3,11 @@
 // the diff counts. It prints two lines and omits the empty segments:
 //
 //	{model}[{context size}]:{effort} | {tokens} {bar} | {5h limit} | {7d limit}
-//	{directory} on {branch} [+N|-N] | {cost}
+//	⎇ {repo} on {branch} [+N|-N] ↑N↓N | {cost}
 //
-// A limit segment reads "×1.8 ████◤····· 2:00": the pace, the usage, and the
+// Outside a repository the second line shows the directory instead.
+//
+// A limit segment reads "×1.8 ◼◼◼◼◼◻◻◻◻◻ 2:00": the pace, the usage, and the
 // time until the reset. The bar and the multiplier answer different questions,
 // so both earn their place. The bar reports what is already spent, while the
 // multiplier and the color report where the current rate lands. See pace.
@@ -18,6 +20,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -113,19 +116,23 @@ func git(cwd string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// gitStatus returns the colored branch name and the line counts of the working
-// tree. Both are empty when cwd is outside a repository.
-func gitStatus(cwd string) (branch, diff string) {
+// gitStatus returns the repository name, the colored branch name and the line
+// counts of the working tree. All are empty when cwd is outside a repository.
+func gitStatus(cwd string) (repo, branch, diff string) {
 	// A git process costs about 12 ms and the two commands are independent.
 	// The scan starts first and runs while the branch name arrives.
 	// One `diff HEAD` scan covers both the staged and the unstaged changes.
-	numstat := make(chan string, 1)
+	numstat, counts := make(chan string, 1), make(chan string, 1)
 	go func() { numstat <- git(cwd, "diff", "--numstat", "HEAD") }()
+	go func() { counts <- git(cwd, "rev-list", "--count", "--left-right", "@{upstream}...HEAD") }()
 
-	name := git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
-	if name == "" {
-		return "", ""
+	// One rev-parse prints the common dir and the branch, one per line.
+	out := strings.Split(git(cwd, "rev-parse", "--path-format=absolute",
+		"--git-common-dir", "--abbrev-ref", "HEAD"), "\n")
+	if len(out) != 2 {
+		return "", "", ""
 	}
+	name := out[1]
 	if name == "HEAD" { // a detached HEAD has no name, so show the short hash
 		name = git(cwd, "rev-parse", "--short", "HEAD")
 	}
@@ -144,8 +151,37 @@ func gitStatus(cwd string) (branch, diff string) {
 			deletions += n
 		}
 	}
-	return green + name + reset,
-		fmt.Sprintf("[%s+%d%s|%s-%d%s]", green, additions, reset, red, deletions, reset)
+	return repoName(out[0]), green + name + reset,
+		fmt.Sprintf("[%s+%d%s|%s-%d%s]", green, additions, reset, red, deletions, reset) + pushStatus(<-counts)
+}
+
+// pushStatus turns the "{behind}\t{ahead}" output of rev-list into " ↑N↓N",
+// where ↑ counts the commits to push and ↓ the commits to pull. It leaves out
+// a zero count and gives "" for a branch in sync or one with no upstream.
+func pushStatus(counts string) string {
+	behind, ahead, _ := strings.Cut(counts, "\t")
+	out := ""
+	if ahead != "0" && ahead != "" {
+		out += yello + "↑" + ahead + reset
+	}
+	if behind != "0" && behind != "" && ahead != "" {
+		out += blue + "↓" + behind + reset
+	}
+	if out == "" {
+		return ""
+	}
+	return " " + out
+}
+
+// repoName names the repository after the folder that holds its common git
+// dir, so the main checkout and every worktree of it share one name. A bare
+// repo "app.git" gives "app".
+func repoName(commonDir string) string {
+	repo := filepath.Base(commonDir)
+	if repo == ".git" {
+		repo = filepath.Base(filepath.Dir(commonDir))
+	}
+	return strings.TrimSuffix(repo, ".git")
 }
 
 // pctColor colors a plain percentage: 40 or less green, 50 or less yellow,
@@ -170,11 +206,11 @@ func pctColor(pct float64) string {
 // and summarizes the transcript away.
 func ctxColor(usedPct float64) string {
 	switch {
-	case usedPct <= 50:
+	case usedPct < 40:
 		return green
-	case usedPct <= 70:
+	case usedPct < 50:
 		return yello
-	case usedPct <= 85:
+	case usedPct < 60:
 		return orange
 	default:
 		return red
@@ -225,12 +261,7 @@ func gauge(usedPct float64, value, suffix, color string) string {
 		value = fmt.Sprintf("%d%%", pct)
 	}
 	filled := min(max(pct*barWidth/100, 0), barWidth)
-	empty := barWidth - filled
-	edge := ""
-	if 0 < filled && filled < barWidth {
-		filled, edge = filled-1, "◤" // a bar still moving gets a slanted leading edge
-	}
-	bar := strings.Repeat("█", filled) + edge + strings.Repeat("·", empty)
+	bar := strings.Repeat("◼", filled) + strings.Repeat("◻", barWidth-filled)
 	if suffix != "" {
 		suffix = " " + suffix
 	}
@@ -299,7 +330,7 @@ func tokens(n float64) string {
 	return fmt.Sprintf("%.0fK", n/1000)
 }
 
-// contextGauge shows the tokens in use, for example "70K ◤········". The token
+// contextGauge shows the tokens in use, for example "70K ◼◻◻◻◻◻◻◻◻◻". The token
 // count comes from the percentage, so it agrees with the number Claude Code shows.
 func contextGauge(usedPct, window *float64) string {
 	if usedPct == nil {
@@ -375,11 +406,15 @@ func main() {
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	branch, diff := gitStatus(cwd)
+	repo, branch, diff := gitStatus(cwd)
+	dir := dirSegment(cwd)
+	if repo != "" {
+		dir = blue + "⎇ " + repo + reset
+	}
 	ctx := in.ContextWindow
 
 	statusLine.Execute(os.Stdout, view{
-		Dir:     dirSegment(cwd),
+		Dir:     dir,
 		Branch:  branch,
 		Diff:    diff,
 		Model:   modelSegment(in.Model.ID, in.Effort.Level, ctx.ContextWindowSize),

@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -65,15 +66,14 @@ func TestModelName(t *testing.T) {
 }
 
 func TestGaugeBar(t *testing.T) {
-	// The leading edge slants only while the bar is still moving.
 	for _, c := range []struct {
 		usedPct float64
 		want    string
 	}{
-		{0, "··········"},
-		{50, "████◤·····"},
-		{95, "████████◤·"},
-		{100, "██████████"},
+		{0, "◻◻◻◻◻◻◻◻◻◻"},
+		{50, "◼◼◼◼◼◻◻◻◻◻"},
+		{95, "◼◼◼◼◼◼◼◼◼◻"},
+		{100, "◼◼◼◼◼◼◼◼◼◼"},
 	} {
 		if got := gauge(c.usedPct, "x", "", ""); !strings.Contains(got, c.want) {
 			t.Errorf("%.0f%% renders %q, want a bar of %q", c.usedPct, got, c.want)
@@ -86,15 +86,41 @@ func TestCtxColor(t *testing.T) {
 		usedPct float64
 		want    string
 	}{
-		{50, green},
-		{51, yello},
-		{70, yello},
-		{71, orange},
-		{85, orange},
-		{86, red},
+		{39, green},
+		{40, yello},
+		{49, yello},
+		{50, orange},
+		{59, orange},
+		{60, red},
 	} {
 		if got := ctxColor(c.usedPct); got != c.want {
 			t.Errorf("%.0f%%: got %q, want %q", c.usedPct, got, c.want)
+		}
+	}
+}
+
+func TestRepoName(t *testing.T) {
+	for _, c := range []struct{ commonDir, want string }{
+		{"/r/app/.git", "app"},
+		{"/r/app.git", "app"},
+	} {
+		if got := repoName(c.commonDir); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.commonDir, got, c.want)
+		}
+	}
+}
+
+func TestPushStatus(t *testing.T) {
+	for _, c := range []struct{ counts, want string }{
+		{"", ""},     // no upstream
+		{"0\t0", ""}, // in sync
+		{"0\t2", "↑2"},
+		{"1\t0", "↓1"},
+		{"1\t2", "↑2↓1"},
+	} {
+		got := pushStatus(c.counts)
+		if plain := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(got, ""); strings.TrimSpace(plain) != c.want {
+			t.Errorf("%q: got %q, want %q", c.counts, plain, c.want)
 		}
 	}
 }
