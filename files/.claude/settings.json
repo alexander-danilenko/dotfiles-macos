@@ -56,6 +56,7 @@
   "tui": "fullscreen",
   "autoMemoryEnabled": true,
   "autoDreamEnabled": true,
+  "awaySummaryEnabled": false,
   "idleCompaction": false,
   "skipDangerousModePermissionPrompt": true,
   "theme": "dark",
