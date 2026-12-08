@@ -81,24 +81,6 @@ func TestGaugeBar(t *testing.T) {
 	}
 }
 
-func TestCtxColor(t *testing.T) {
-	for _, c := range []struct {
-		usedPct float64
-		want    string
-	}{
-		{39, green},
-		{40, yello},
-		{49, yello},
-		{50, orange},
-		{59, orange},
-		{60, red},
-	} {
-		if got := ctxColor(c.usedPct); got != c.want {
-			t.Errorf("%.0f%%: got %q, want %q", c.usedPct, got, c.want)
-		}
-	}
-}
-
 func TestRepoName(t *testing.T) {
 	for _, c := range []struct{ commonDir, want string }{
 		{"/r/app/.git", "app"},
@@ -122,5 +104,50 @@ func TestPushStatus(t *testing.T) {
 		if plain := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(got, ""); strings.TrimSpace(plain) != c.want {
 			t.Errorf("%q: got %q, want %q", c.counts, plain, c.want)
 		}
+	}
+}
+
+func TestCompactWindow(t *testing.T) {
+	for _, c := range []struct {
+		usedPct, inputTokens float64
+		want                 string
+	}{
+		{19.25, 77_000, "400K"},
+		{19, 77_000, "410K"}, // integer percentage, off by one bucket at most
+		{50, 100_000, "200K"},
+		{80, 800_000, "1M"},
+		{4, 16_000, ""},
+	} {
+		if got := compactWindow(c.usedPct, c.inputTokens); got != c.want {
+			t.Errorf("%.2f%% of %.0f: got %q, want %q", c.usedPct, c.inputTokens, got, c.want)
+		}
+	}
+}
+
+func TestCtxColor(t *testing.T) {
+	for _, c := range []struct {
+		usedPct float64
+		want    string
+	}{
+		{39, green},
+		{40, yello},
+		{49, yello},
+		{50, orange},
+		{59, orange},
+		{60, red},
+	} {
+		if got := ctxColor(c.usedPct); got != c.want {
+			t.Errorf("%.0f%%: got %q, want %q", c.usedPct, got, c.want)
+		}
+	}
+}
+
+func TestContextGauge(t *testing.T) {
+	pct, in, size := 19.25, 77_000.0, 1_000_000.0
+	if got, want := contextGauge(&pct, &in, &size, true), "77K ◼◻◻◻◻◻◻◻◻◻ "+cyan+"400K"+reset+reset; got != want {
+		t.Errorf("auto-compact on: got %q, want %q", got, want)
+	}
+	if got, want := contextGauge(&pct, &in, &size, false), green+"77K ◻◻◻◻◻◻◻◻◻◻ 1M"+reset; got != want {
+		t.Errorf("auto-compact off: got %q, want %q", got, want)
 	}
 }

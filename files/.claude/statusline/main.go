@@ -37,6 +37,7 @@ const (
 	orange = "\x1b[38;5;208m"
 	red    = "\x1b[31m"
 	blue   = "\x1b[34m"
+	cyan   = "\x1b[36m"      // the auto-compact window, unlike any band color
 	money  = "\x1b[38;5;78m" // soft green for the cost in dollars
 
 	// RPG rarity colors (256-color) for the model families.
@@ -65,7 +66,8 @@ type input struct {
 		Level string `json:"level"`
 	} `json:"effort"`
 	ContextWindow struct {
-		UsedPercentage    *float64 `json:"used_percentage"`
+		UsedPercentage    *float64 `json:"used_percentage"` // share of the auto-compact window since v2.1.336
+		TotalInputTokens  *float64 `json:"total_input_tokens"`
 		ContextWindowSize *float64 `json:"context_window_size"`
 	} `json:"context_window"`
 	// The field name changed between Claude Code versions. Read all three spellings.
@@ -186,7 +188,7 @@ func repoName(commonDir string) string {
 
 // pctColor colors a plain percentage: 40 or less green, 50 or less yellow,
 // 80 or less orange, above 80 red. It is the fallback for a rate limit with no
-// reset time, where usage is all there is to go on. See ctxColor for context.
+// reset time, where usage is all there is to go on.
 func pctColor(pct float64) string {
 	switch {
 	case pct <= 40:
@@ -194,23 +196,6 @@ func pctColor(pct float64) string {
 	case pct <= 50:
 		return yello
 	case pct <= 80:
-		return orange
-	default:
-		return red
-	}
-}
-
-// ctxColor colors the context window by how much room is left, so each band
-// names an action: green fills it freely, yellow spends it deliberately,
-// orange wraps up the current task, red compacts before auto-compact does it
-// and summarizes the transcript away.
-func ctxColor(usedPct float64) string {
-	switch {
-	case usedPct < 40:
-		return green
-	case usedPct < 50:
-		return yello
-	case usedPct < 60:
 		return orange
 	default:
 		return red
@@ -330,17 +315,87 @@ func tokens(n float64) string {
 	return fmt.Sprintf("%.0fK", n/1000)
 }
 
-// contextGauge shows the tokens in use, for example "70K ◼◻◻◻◻◻◻◻◻◻". The token
-// count comes from the percentage, so it agrees with the number Claude Code shows.
-func contextGauge(usedPct, window *float64) string {
+// ctxColor colors the full context window by how much room is left, so each
+// band names an action: green fills it freely, yellow spends it deliberately,
+// orange wraps up the current task, red compacts by hand. It applies only with
+// auto-compact off, since with it on Claude Code compacts on its own.
+func ctxColor(usedPct float64) string {
+	switch {
+	case usedPct < 40:
+		return green
+	case usedPct < 50:
+		return yello
+	case usedPct < 60:
+		return orange
+	default:
+		return red
+	}
+}
+
+// contextGauge shows the tokens in use, a bar and the limit it fills toward.
+// With auto-compact on that limit is the auto-compact window in cyan, for
+// example "70K ◼◻◻◻◻◻◻◻◻◻ 400K". With it off the bar fills toward the full
+// context window and takes the ctxColor band, for example "70K ◼◻◻◻◻◻◻◻◻◻ 1M".
+// Since v2.1.336 used_percentage is of the auto-compact window, so the token
+// count comes from total_input_tokens.
+func contextGauge(usedPct, inputTokens, size *float64, autoCompact bool) string {
 	if usedPct == nil {
 		return ""
 	}
-	value := ""
-	if window != nil {
-		value = tokens(*usedPct * *window / 100)
+	if inputTokens == nil {
+		return gauge(*usedPct, "", "", "")
 	}
-	return gauge(*usedPct, value, "", ctxColor(*usedPct))
+	value := tokens(*inputTokens)
+	if !autoCompact && size != nil && *size > 0 {
+		pct := *inputTokens * 100 / *size
+		return gauge(pct, value, tokens(*size), ctxColor(pct))
+	}
+	window := ""
+	if w := compactWindow(*usedPct, *inputTokens); w != "" {
+		window = cyan + w + reset
+	}
+	return gauge(*usedPct, value, window, "")
+}
+
+// autoCompactEnabled reads the autoCompactEnabled toggle that /config writes
+// to the user settings. A missing file or key means the default, on.
+// shortcut: ignores project and managed settings, read them too if the
+// toggle ever lives there.
+func autoCompactEnabled() bool {
+	if os.Getenv("DISABLE_AUTO_COMPACT") != "" {
+		return false
+	}
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return true
+		}
+		dir = filepath.Join(home, ".claude")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		return true
+	}
+	var s struct {
+		AutoCompactEnabled *bool `json:"autoCompactEnabled"`
+	}
+	if json.Unmarshal(data, &s) != nil || s.AutoCompactEnabled == nil {
+		return true
+	}
+	return *s.AutoCompactEnabled
+}
+
+// compactWindow derives the auto-compact window from the two numbers Claude
+// Code reports, because the input has no field for it and the window resolves
+// from env, settings, per-model settings or a tuned "auto" default.
+// shortcut: rounded to 10K and hidden below 5% to absorb a rounded percentage;
+// read a real field instead if Claude Code ever adds one.
+func compactWindow(usedPct, inputTokens float64) string {
+	if usedPct < 5 {
+		return ""
+	}
+	return tokens(math.Round(inputTokens*100/usedPct/10_000) * 10_000)
 }
 
 // untilReset formats a countdown as "1:39" below one day and "5d 20h" above it.
@@ -418,7 +473,7 @@ func main() {
 		Branch:  branch,
 		Diff:    diff,
 		Model:   modelSegment(in.Model.ID, in.Effort.Level, ctx.ContextWindowSize),
-		Ctx:     contextGauge(ctx.UsedPercentage, ctx.ContextWindowSize),
+		Ctx:     contextGauge(ctx.UsedPercentage, ctx.TotalInputTokens, ctx.ContextWindowSize, autoCompactEnabled()),
 		Cost:    costSegment(in.Cost.TotalCostUsd, in.Cost.TotalCostCC, in.Cost.TotalCost),
 		Limit5h: limitGauge(in.RateLimits.FiveHour, 5*time.Hour),
 		Limit7d: limitGauge(in.RateLimits.SevenDay, 7*24*time.Hour),
