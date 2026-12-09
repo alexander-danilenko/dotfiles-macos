@@ -55,7 +55,7 @@
   ls         = log --stat
   p          = "!git pull origin $(git branch --show-current) --rebase --autostash"
   pd         = pull origin develop --rebase --autostash
-  pm         = pull origin main --rebase --autostash
+  pm         = pull origin master --rebase --autostash
   pmm        = pull origin master --rebase --autostash
   s          = status --short --branch
   unhide     = update-index --no-assume-unchanged
