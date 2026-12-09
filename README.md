@@ -42,7 +42,7 @@ For a streamlined installation of all packages and applications, use the provide
 
 ```bash
 # Download the Brewfile
-curl -O https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/main/files/Brewfile
+curl -O https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/master/files/Brewfile
 
 # Install all packages and applications
 brew bundle
@@ -54,14 +54,14 @@ brew bundle
 #### Git
 
 ```shell
-curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/main/files/.gitconfig > ~/.gitconfig && \
-curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/main/files/.gitignore > ~/.gitignore
+curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/master/files/.gitconfig > ~/.gitconfig && \
+curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/master/files/.gitignore > ~/.gitignore
 ```
 
 #### ZSH
 
 ```shell
-curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/main/files/.profile >> ~/.profile
+curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/master/files/.profile >> ~/.profile
 ```
 
 #### [ZSH with Oh My Zsh](https://ohmyz.sh/)
@@ -83,7 +83,7 @@ git clone --depth=1 --single-branch --quiet https://github.com/zsh-users/zsh-syn
 
 Copy ZSH config:
 ```bash
-curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/main/files/.zshrc > ~/.zshrc
+curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/master/files/.zshrc > ~/.zshrc
 ```
 
 **Oh My Zsh Features**:
@@ -114,7 +114,7 @@ curl https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/main/f
 Download config:
 ```bash
 cd "$HOME/Library/Application Support/Code/User" && \
-curl -O https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/refs/heads/main/files/Library/Application%20Support/Code/User/settings.json -O https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/refs/heads/main/files/Library/Application%20Support/Code/User/keybindings.json -O https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/refs/heads/main/files/Library/Application%20Support/Code/User/mcp.json
+curl -O https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/refs/heads/master/files/Library/Application%20Support/Code/User/settings.json -O https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/refs/heads/master/files/Library/Application%20Support/Code/User/keybindings.json -O https://raw.githubusercontent.com/alexander-danilenko/dotfiles-macos/refs/heads/master/files/Library/Application%20Support/Code/User/mcp.json
 ```
 
 > **Note**: VS Code extensions are now managed via the [Brewfile](#quick-setup-with-brewfile) and will be installed automatically with `brew bundle`.
