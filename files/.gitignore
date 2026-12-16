@@ -39,3 +39,24 @@ nbproject
 .docksal/*-local.*
 docroot/vendor
 www/vendor
+
+# Claude Code local state.
+**/.claude/settings.local.json
+**/.claude/worktrees/
+CLAUDE.local.md
+
+# macOS metadata.
+._*
+.Spotlight-V100
+.Trashes
+
+# Local env and secrets.
+.env
+.env.local
+.env.*.local
+.direnv/
+
+# More IDE local state.
+.history/
+*.iml
+.fleet/

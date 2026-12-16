@@ -21,7 +21,7 @@
   ignorecase = false
   longpaths  = true
   editor     = nano
-  excludesfile =
+  excludesfile = ~/.gitignore
 
 [diff]
   renames    = copies
@@ -67,3 +67,6 @@
 
 [fetch]
   prune = true
+
+[init]
+  defaultBranch = master
