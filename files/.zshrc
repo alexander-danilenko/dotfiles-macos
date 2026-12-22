@@ -27,6 +27,9 @@ plugins=(
   zsh-syntax-highlighting
 )
 
+# Update Oh My Zsh without asking
+zstyle ':omz:update' mode auto
+
 source $ZSH/oh-my-zsh.sh
 
 # User configuration
